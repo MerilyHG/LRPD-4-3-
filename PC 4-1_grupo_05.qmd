@@ -1,0 +1,194 @@
+---
+title: "PC 4-1_huamaní_merily"
+author: "HUAMANÍ MERILY"
+format: html
+editor: visual
+---
+
+## Cargar e instalar paquetes
+
+```{r}
+install.packages("factoextra")
+install.packages("cluster")
+```
+
+```{r}
+library(factoextra)
+library(cluster)
+library(here)
+library(rio)
+library(tidyverse)
+```
+
+##  1. Preparar datos
+
+### Cargar data
+
+```{r}
+cirrosis <- read.csv("Cirrosis.csv")
+
+head(cirrosis)
+```
+
+### 1.1 Datos numéricos
+
+Para esta parte del análisis necesitaba trabajar únicamente con las variables numéricas del dataset, ya que técnicas como la estandarización, el cálculo de distancias y el clustering solo funcionan con datos de tipo numérico.
+
+```{r}
+cirrosis_data_1 <- 
+  cirrosis |> 
+    select(
+      -Sexo,
+      -Ascitis,
+      -Edema,
+      -Hepatomegalia,
+    )
+```
+
+### 1.2 Estandarizar data
+
+```{r}
+# Seleccionamos solo variables numéricas
+cirrosis_num <- cirrosis |>
+  select(where(is.numeric))
+
+# Visualizamos las primeras filas
+head(cirrosis_num)
+```
+
+#### **Escalamiento** 
+
+```{r}
+cirrosis_data_escalado <- 
+  cirrosis_data_1 |>
+    scale() |>
+    as.data.frame()
+
+head(cirrosis_data_escalado)
+```
+
+```{r}
+cirrosis_data_escalado <- scale(cirrosis_num)
+```
+
+### 1.3 Matriz a distancia
+
+```{r}
+dist_cirrosis_data <- dist(cirrosis_data_escalado, method = "euclidean")
+```
+
+### 1.4 Mapa de calor
+
+```{r}
+fviz_dist(dist_cirrosis_data)
+```
+
+Interpretación:\
+El mapa de calor permite visualizar gráficamente la estructura interna de los datos y respalda la aplicación de un método de agrupamiento de K-means. La presencia de regiones de baja distancia que son de color azul sugiere que existen agrupaciones naturales dentro de los pacientes, mientras que las zonas de alta distancia (naranja) indican una clara separación entre estos grupos. Esto justifica el paso posterior de determinar el número óptimo de clusters y realizar el agrupamiento propiamente dicho.
+
+### 1.5 Método de agrupamiento
+
+```{r}
+dist_link_cirrosis_data <- hclust(d = dist_cirrosis_data, method = "ward.D2")
+```
+
+### 1.6 Dendrograma para visualizar patrones
+
+```{r}
+fviz_dend(dist_link_cirrosis_data, cex = 0.7)
+```
+
+Interpretación:\
+En el dendrograma puedo ver cómo las observaciones se van agrupando según su similitud. Las uniones cercanas a la parte baja indican que muchos individuos son parecidos entre sí, mientras que las uniones más altas muestran grupos más diferentes. Visualmente se distinguen tres ramas principales, lo que coincide con la elección de 3 clusters en el análisis.\
+
+### 1.7 Grupos formados por dendrograma
+
+```{r}
+fviz_dend(dist_link_cirrosis_data, 
+          k = 3,
+          cex = 0.5,
+          k_colors = c("#2E9FDF", "#E7B800", "#FC4E07"),
+          color_labels_by_k = TRUE, 
+          rect = TRUE)
+```
+
+Interpretación:\
+El dendrograma muestra que los pacientes con cirrosis se agrupan de forma natural en tres clusters principales (azul, amarillo y rojo).\
+El cluster azul es el más compacto, lo que indica que sus pacientes son muy similares entre sí y presentan un perfil clínico más homogéneo.\
+El cluster amarillo representa un grupo intermedio, con una variabilidad moderada entre sus integrantes. Finalmente, el cluster rojo es el más disperso, mostrando mayor diversidad en las características clínicas de los pacientes.
+
+En conjunto, el dendrograma evidencia diferencias claras entre los tres grupos, reflejando distintos niveles de similitud según las variables clínicas analizadas.
+
+## 2. Agrupamiento con el algoritmo K-Means
+
+```{r}
+cirrosis <- readr::read_csv("Cirrosis.csv")
+
+cirrosis_num <- cirrosis |>
+  dplyr::select(
+    Colesterol,
+    Albumina,
+    Cobre,
+    Fosfatasa_Alcalina,
+    SGOT,
+    Trigliceridos,
+    Plaquetas,
+    Tiempo_Protrombina
+  ) |>
+  mutate(across(everything(), ~ ifelse(is.na(.), mean(., na.rm = TRUE), .)))
+
+cirrosis_data_escalado <- scale(cirrosis_num)
+
+fviz_nbclust(cirrosis_data_escalado, kmeans, nstart = 25, method = "wss") + 
+  geom_vline(xintercept = 3, linetype = 2)
+```
+
+Interpretación:\
+El gráfico del método del codo muestra una disminución marcada en la inercia total hasta k = 3, punto donde la curva comienza a aplanarse. Esto indica que 3 clusters es el número óptimo, ya que añadir más grupos no mejora significativamente la compactación de los datos. En otras palabras, k = 3 ofrece un buen balance entre simplicidad y capacidad de representar la estructura real de los datos.
+
+### 2.1 Cálculo del agrupamiento k-means
+
+```{r}
+set.seed(123)
+km_res <- kmeans(cirrosis_data_escalado, centers = 3, nstart = 25)
+```
+
+```{r}
+km_res
+```
+
+Resultados:\
+El análisis K-means permitió identificar tres subpoblaciones clínicas distintas:
+
+-   Cluster 1: mejor función hepática y menor afectación.
+
+-   Cluster 2: grupo intermedio, clínicamente estable.
+
+-   Cluster 3: pacientes con marcada alteración bioquímica, compatibles con cirrosis descompensada.
+
+Esto evidencia que los parámetros bioquímicos del dataset permiten diferenciar perfiles clínicos relevantes en pacientes con cirrosis.
+
+### 2.2 Visualización de los clústeres k-means
+
+```{r}
+fviz_cluster(
+  km_res,
+  data = cirrosis_data_escalado,
+  palette = c("#2E9FDF", "#E7B800", "#FC4E07"),
+  ellipse.type = "euclid",
+  repel = TRUE,
+  ggtheme = theme_minimal()
+)
+```
+
+Interpretación:\
+En el gráfico de clusters, cada participante se representa como un punto, y el color identifica el grupo asignado por el algoritmo k-means. La distribución de los puntos en las dos primeras dimensiones del PCA permite visualizar diferencias entre los perfiles de los individuos según sus características originales.\
+distintas:
+
+-   Cluster 1 (azul): Se agrupa principalmente hacia la zona positiva de la primera dimensión (Dim1). Esto sugiere que las observaciones de este grupo comparten valores relativamente altos en las variables que más contribuyen a este componente. Además, la forma compacta de este grupo indica que sus participantes presentan un perfil más homogéneo.
+
+-   Cluster 3 (rojo): Aparece concentrado hacia el lado negativo de Dim1, mostrando un patrón opuesto al del Cluster 1. Esto implica la existencia de un conjunto de individuos con características claramente diferenciadas, lo que podría reflejar un estado clínico o perfil bioquímico distinto al observado en el grupo azul.
+
+-   Cluster 2 (amarillo): Se ubica de manera más dispersa en la zona central del gráfico, mezclándose parcialmente con los otros dos grupos. Esto sugiere que este cluster representa un perfil intermedio, en donde los participantes comparten características tanto con el Cluster 1 como con el Cluster 3, pero sin una separación tan marcada.
+
+Esta visualización me permite identificar tres patrones diferenciados dentro del dataset: un grupo con valores altos en Dim1, otro con valores bajos, y un grupo intermedio más heterogéneo.

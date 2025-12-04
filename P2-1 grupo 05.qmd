@@ -1,0 +1,32 @@
+---
+title: "huamaní_merily_grupo_05"
+author: "HUAMANÍ MERILY"
+format: html
+editor: visual
+---
+
+# Paquetes para visualizar datos
+
+```{r}
+#install.packages("gridExtra")
+```
+
+```{r}
+library(tidyverse)
+library(rio)
+library(here)
+library(gridExtra) ## Para múltiple gráficos en una sola página
+library(GGally) ## Para gráficos de correlación
+library(forcats)
+```
+
+## Carga de datos
+
+```{r}
+library(tidyverse)
+library(readr)
+
+data <- read_csv("Data Cirrosis.csv")
+
+head(data)
+```

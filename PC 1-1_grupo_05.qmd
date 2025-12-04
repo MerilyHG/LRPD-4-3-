@@ -1,0 +1,91 @@
+---
+title: "PC1 - Proyecto en RStudio"
+author: "LOAYZA OBALLE, alessandra mía"
+format: html
+---
+
+## Quarto
+
+Quarto enables you to weave together content and executable code into a finished document. To learn more about Quarto see <https://quarto.org>.
+
+**INTRODUCCIÓN**
+
+En este documento se presenta la creación de un proyecto en "RStudio" con el uso de "Quarto", con el objetivo de mostrar la documentación y ejemplos prácticos de algunas de las funciones adicionales de R, asi como la instalación y activación de ´paquetes relevantes. A continuación se desarrollaran tres funciones y se mostraran ejemplos de aplicación de tres paquetes adicionales que son ampliamente utilizados en el entorno de R.
+
+**FUNCIONES ADICIONALES**
+
+En esta sección se presentan tres funciones creadas en R, cada una con un propósito específico y un ejemplo de uso.
+
+1.  **Función** **1:** Calcular el promedio de un vector númerico promedio.
+
+```{r}
+notas = c(3, 5, 9, 12,  14, 7, 20, 8)
+```
+
+```{r}
+mean(x = notas)
+```
+
+2.  **Función 2:** Calcular la mediana de un vector
+
+```{r}
+edades = c(2, 5, 24, 4, 6, 17, 20, 32, 33, 40, 76, 19)
+```
+
+```{r}
+median(x=edades)
+```
+
+3.  **Función 3:** Generar una secuencia de números al azar
+
+```{r}
+sample(1:100, 5, replace = TRUE)
+```
+
+4.**Función 4:** Calcular porcentaje
+
+```{r}
+(11/300)*100
+```
+
+5.**Función 5:** Encontrar el valor máximo y mínimo de un vector.
+
+```{r}
+max_min= c(15, 6, 7, 19, 47, 30, 90, 33, 53)
+```
+
+```{r}
+c("máximo"=max(max_min,na.rm = TRUE), "mínimo"=min(max_min, na.rm = TRUE))
+```
+
+**INSTALACIÓN** **Y ACTIVACIÓN**
+
+En R, los paquetes permiten ampliar las funciones básicas del lenguaje , a continuación se instalan y activan tres paquetes adicionales \* ggplot2\*, \*dplyr\* y \* tidyr\*, ampliamente usados en el análisis y visualización de datos.
+
+1.  **Instalación de los paquetes:**
+
+```{r}
+install.packages("ggplot2")
+```
+
+```{r}
+install.packages("dplyr")
+```
+
+```{r}
+install.packages("readr")
+```
+
+2.  **Activación de los paquetes:**
+
+```{r}
+library(ggplot2)
+```
+
+```{r}
+library(dplyr)
+```
+
+```{r}
+library(readr)
+```

@@ -1,0 +1,99 @@
+---
+title: "Análisis de regresión y bondad de ajuste: Base Cirrosis"
+author: "Loayza Oballe Alessandra Mia"
+date: "`r Sys.Date()`"
+format: html
+editor: visual
+---
+
+# Introducción
+
+En este trabajo presento el análisis estadístico aplicado a la base **Cirrosis**, con el propósito de identificar relaciones entre variables bioquímicas y el estado clínico de los pacientes, el objetivo fue aplicar métodos de **regresión lineal** y **regresión logística**, evaluar la **bondad de ajuste** e interpretar los resultados desde un punto de vista médico y académico, además, formulo y analizo las **hipótesis nula (H₀)** y **alternativa (H₁)** en cada modelo para interpretar los resultados estadísticos con sentido clínico.
+
+# Carga y revisión de datos
+
+```{r}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(broom)
+library(ResourceSelection)
+
+if (file.exists("cirrosis.csv")) {
+  cirrosis <- read_csv("cirrosis.csv")
+} else {
+  stop("No se encontró 'cirrosis.csv'. Coloque el archivo en el mismo directorio.")
+}
+glimpse(cirrosis)
+summary(cirrosis)
+```
+
+# Parte 1 — Regresión Lineal
+
+En esta parte analizo si existen relaciones lineales entre las concentraciones de **Bilirrubina** y variables como **Albumina** y **Edad**.
+
+**Hipótesis del modelo lineal:**\
+- H₀: No existe relación lineal significativa entre las variables independientes (Albumina, Edad) y la Bilirrubina.\
+- H₁: Al menos una de las variables independientes se relaciona significativamente con la Bilirrubina.
+
+```{r}
+modelo_lineal <- lm(Bilirrubina ~ Albumina + Edad, data = cirrosis)
+summary(modelo_lineal)
+```
+
+### Interpretación 
+
+Al observar los coeficientes, interpreté que un valor **negativo en Albumina** sugiere que a menor concentración de albúmina, mayor es el nivel de bilirrubina, esto tiene sentido clínico, ya que una baja síntesis de albúmina refleja disfunción hepática.\
+El valor **p \< 0.05** en los coeficientes indica que puedo **rechazar H₀** y afirmar que sí existe una relación significativa.
+
+# Evaluación de supuestos: Test de Shapiro-Wilk y análisis de residuos
+
+Para comprobar la validez del modelo lineal, realicé la prueba de **normalidad de residuos (Shapiro-Wilk)**. Esta prueba evalúa si los errores del modelo siguen una distribución normal.
+
+**Hipótesis del test de Shapiro-Wilk:**\
+- H₀: Los residuos del modelo se distribuyen normalmente.\
+- H₁: Los residuos del modelo no se distribuyen normalmente.
+
+```{r}
+residuos <- resid(modelo_lineal)
+shapiro.test(residuos)
+
+ggplot(data.frame(x = fitted(modelo_lineal), y = residuos), aes(x, y)) +
+  geom_point(color = "darkblue") +
+  geom_hline(yintercept = 0, color = "red") +
+  labs(title = "Distribución de residuos", x = "Valores ajustados", y = "Residuos")
+```
+
+**Interpretación:**\
+Si el p-valor es mayor que 0.05, los residuos se distribuyen normalmente y el modelo es adecuado, si el p-valor es menor que 0.05, podría transformar la variable respuesta (por ejemplo, log(Bilirrubina)) o usar modelos robustos.
+
+# Parte 2 — Regresión Logística
+
+Ahora aplico una regresión logística para analizar la probabilidad de **fallecimiento** (Estado = Fallecido) según la Bilirrubina, Albumina y Edad.
+
+**Hipótesis del modelo logístico:**\
+- H₀: Ninguna de las variables predice significativamente la probabilidad de fallecimiento.\
+- H₁: Al menos una variable (por ejemplo, Bilirrubina) se asocia significativamente con el desenlace.
+
+```{r}
+cirrosis$Estado_bin <- ifelse(cirrosis$Estado == "Fallecido", 1, 0)
+modelo_log <- glm(Estado_bin ~ Bilirrubina + Albumina + Edad, data = cirrosis, family = binomial)
+summary(modelo_log)
+exp(cbind(OR = coef(modelo_log), confint(modelo_log)))
+```
+
+### Interpretación 
+
+Los coeficientes positivos indican aumento del riesgo de fallecimiento, si la **Bilirrubina** presenta un **OR \> 1** y un **p \< 0.05**, significa que por cada aumento en la bilirrubina, la probabilidad de fallecimiento también aumenta, con esto puedo **rechazar H₀** y aceptar que existe asociación significativa.
+
+# Bondad de ajuste (Hosmer-Lemeshow)
+
+```{r}
+hoslem.test(cirrosis$Estado_bin, fitted(modelo_log))
+```
+
+Si el p-valor de esta prueba es mayor a 0.05, se concluye que el modelo tiene un buen ajuste.
+
+# Interpretación clínica final
+
+Desde una perspectiva médica, la bilirrubina elevada y la albúmina baja se correlacionan con un peor pronóstico hepático, reflejando la gravedad de la cirrosis, el modelo logístico permite identificar pacientes con mayor riesgo de fallecimiento, lo cual podría ser útil para priorizar tratamientos y seguimiento clínico.

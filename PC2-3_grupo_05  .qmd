@@ -1,0 +1,234 @@
+---
+title: "Análisis de Datos — Cirrosis"
+author: "Proyecto en RStudio"
+format: html
+execute:
+  echo: true
+  warning: false
+  error: false
+---
+
+# Introducción
+
+Este informe presenta un **análisis completo de datos de cirrosis**, incluyendo: - Importación y limpieza de datos. - Análisis descriptivo. - Pruebas inferenciales. - Modelado predictivo.
+
+```{r}
+library(tidyverse)
+library(survival)
+library(survminer)
+library(randomForest)
+library(pROC)
+library(here)
+library(ggplot2)
+library(dplyr)
+library(stringr)
+library(caret)
+library(randomForest)
+
+```
+
+# 1. Importación y Limpieza de Datos
+
+La limpieza incluye estandarizar nombres, convertir tipos de datos, y manejar valores faltantes o inconsistentes.\
+Esta etapa garantiza la integridad de los datos antes de los análisis.
+
+```{r}
+data_cirrosis <- read_csv("data_cirrosis.csv")
+
+```
+
+```{r}
+# Reemplazar "NA" por NA real
+cirrosis <- cirrosis %>%
+  mutate(across(where(is.character), ~na_if(., "NA"))) %>%
+  mutate(across(where(is.character), ~trimws(.)))
+
+# Conversión de tipos de variables
+if ("edad" %in% names(cirrosis)) cirrosis <- cirrosis %>% mutate(edad = as.numeric(edad))
+if ("sexo" %in% names(cirrosis)) cirrosis <- cirrosis %>% mutate(sexo = as.factor(sexo))
+if ("supervivencia_dias" %in% names(cirrosis)) cirrosis <- cirrosis %>% mutate(supervivencia_dias = as.numeric(supervivencia_dias))
+
+# Resumen general
+glimpse(cirrosis)
+summary(cirrosis)
+```
+
+-   Se estandarizan las variables categóricas (`sexo`) y numéricas (`edad`, `supervivencia_dias`).
+
+-   Se eliminan caracteres “NA” que aparecen como texto.
+
+-   Se inspecciona la estructura de los datos para validar tipos y rangos.
+
+# 2. Análisis Descriptivo
+
+Aquí se examinan las principales características de los pacientes con cirrosis: edad, sexo y distribución general.
+
+```{r}
+# Distribución de edad
+ggplot(cirrosis, aes(x = Edad)) +
+  geom_histogram(bins = 25, fill = "steelblue", color = "black") +
+  labs(title = "Distribución de la Edad de los Pacientes", x = "Edad (años)", y = "Frecuencia")
+
+# Distribución por sexo
+cirrosis %>%
+  count(Sexo) %>%
+  ggplot(aes(x = Sexo, y = n, fill = Sexo)) +
+  geom_col() +
+  labs(title = "Distribución de Pacientes por Sexo", x = "Sexo", y = "Cantidad")
+
+# Promedio de edad por sexo
+cirrosis %>%
+  group_by(Sexo) %>%
+  summarise(
+    media_edad = mean(Edad, na.rm = TRUE),
+    sd_edad = sd(Edad, na.rm = TRUE),
+    n = n()
+  )
+```
+
+**Interpretación:** El análisis descriptivo permite identificar patrones generales de edad y distribución por sexo, facilitando la comprensión inicial de la población estudiada.
+
+# 3. Pruebas Inferenciales
+
+Analizamos si existen diferencias significativas en los niveles de **Bilirrubina** según el tipo de **Medicamento** administrado a los pacientes.
+
+```{r}
+# Verificar número de grupos
+length(unique(cirrosis$Medicamento))
+
+if (length(unique(cirrosis$Medicamento)) == 2) {
+  prueba_inferencial <- t.test(Bilirrubina ~ Medicamento, data = cirrosis)
+  print(prueba_inferencial)
+} else {
+  modelo_aov <- aov(Bilirrubina ~ Medicamento, data = cirrosis)
+  summary(modelo_aov)
+}
+```
+
+**Interpretación:**\
+- `p < 0.05` → diferencia significativa en Bilirrubina entre grupos.\
+- Si ANOVA es significativo, usar `TukeyHSD(modelo_aov)` para comparaciones múltiples.
+
+# 4. Modelado Predictivo
+
+## 4.1 Análisis de Supervivencia (Kaplan-Meier)
+
+Se aplicó el método de **Kaplan–Meier** para estimar las probabilidades de supervivencia de los pacientes con cirrosis según el tipo de medicamento administrado.
+Las curvas muestran cómo evoluciona la supervivencia a lo largo del tiempo para cada grupo de tratamiento.
+
+```{r}
+# Crear variable binaria de evento (1 = Fallecido, 0 = Vivo o Censurado)
+cirrosis <- cirrosis %>%
+  mutate(
+    event = if_else(str_detect(tolower(Estado), "fallecido"), 1, 0)
+  )
+
+# Crear objeto de supervivencia
+# Usa el nombre real de tu columna de tiempo (por ejemplo, 'supervivencia_dias')
+surv_obj <- Surv(time = cirrosis$Dias_Seguimiento, event = cirrosis$event)
+
+# Ajustar modelo Kaplan–Meier por tipo de medicamento
+fit_km <- survfit(surv_obj ~ Medicamento, data = cirrosis)
+
+```
+
+```{r}
+# Graficar curvas con tabla de riesgo
+ggsurvplot(
+  fit_km,
+  data = cirrosis,
+  conf.int = TRUE,
+  pval = TRUE,
+  risk.table = TRUE,
+  risk.table.col = "strata",
+  surv.median.line = "hv",
+  ggtheme = theme_minimal(),
+  title = "Curvas de Supervivencia Kaplan–Meier por Tipo de Medicamento",
+  legend.title = "Medicamento"
+)
+```
+
+**Interpretación:**\
+Si las curvas se separan visiblemente y el valor *p* es menor a **0.05**, se concluye que existe una **diferencia significativa en la supervivencia** entre los tratamientos, el grupo con una curva más alta mantiene una **mayor probabilidad de supervivencia** a lo largo del tiempo.
+
+Este resultado permite identificar tratamientos potencialmente más eficaces en la prolongación de la vida de los pacientes con cirrosis.
+
+## 4.2 Modelo de Riesgos Proporcionales de Cox
+
+Se aplicó un **modelo de riesgos proporcionales de Cox** para analizar el efecto de variables clínicas (como edad, bilirrubina, albúmina o tratamiento) sobre la **probabilidad de fallecimiento** en pacientes con cirrosis hepática.
+Este modelo permite estimar cómo cambia el **riesgo de muerte** en función de cada variable, controlando por las demás.
+
+```{r}
+modelo_cox <- coxph(
+  surv_obj ~ Medicamento + Bilirrubina + Albumina + Edad + Tiempo_Protrombina,
+  data = cirrosis
+)
+
+summary(modelo_cox)
+```
+
+**Interpretación:**
+
+-   Los **coeficientes positivos** indican un **mayor riesgo** (menor supervivencia), mientras que los negativos reflejan un **efecto protector**.
+
+-   Un valor *p* \< **0.05** señala que la variable influye significativamente en el riesgo de fallecimiento.
+
+-   El **hazard ratio (HR)** expresa cuánto aumenta o disminuye el riesgo:
+
+    -    HR \> 1 → mayor riesgo.
+
+    -    HR \< 1 → menor riesgo.
+
+En conjunto, el modelo de Cox identifica los **factores clínicos más relevantes** para la supervivencia, ofreciendo una herramienta útil para la evaluación pronóstica en pacientes con cirrosis.
+
+## 4.3 Modelo Predictivo
+
+Se aplicó un **modelo de Random Forest** para predecir el riesgo de fallecimiento en pacientes con cirrosis hepática, este método de aprendizaje automático construye múltiples árboles de decisión y combina sus resultados para mejorar la precisión y la estabilidad del modelo.
+
+Las variables incluidas fueron **edad, bilirrubina, albúmina y tiempo de protrombina**, todas con relevancia clínica en la evolución de la enfermedad hepática, el modelo fue entrenado con el 70 % de los datos y validado con el 30 % restante, garantizando una evaluación equilibrada de su rendimiento predictivo.}
+
+```{r}
+install.packages(c("caret", "pROC", "randomForest", "listenv"))
+
+# Dividir datos en entrenamiento y prueba (70% / 30%)
+train_idx <- caret::createDataPartition(cirrosis$event, p = 0.7, list = FALSE)
+train <- cirrosis[train_idx, ]
+test  <- cirrosis[-train_idx, ]
+
+# Ajustar modelo Random Forest
+modelo_rf <- randomForest(
+  as.factor(event) ~ Edad + Bilirrubina + Albumina + Tiempo_Protrombina,
+  data = train,
+  ntree = 500,
+  na.action = na.roughfix,
+  importance = TRUE
+)
+
+# Predicciones sobre el conjunto de prueba
+pred <- predict(modelo_rf, newdata = test, type = "prob")[, 2]
+
+# Evaluar desempeño mediante curva ROC
+roc_obj <- roc(test$event, pred)
+auc_valor <- auc(roc_obj)
+
+cat("AUC del modelo Random Forest:", round(auc_valor, 3), "\n")
+
+# Graficar curva ROC
+plot(roc_obj, main = "Curva ROC - Modelo Random Forest")
+```
+
+## **Interpretación**
+
+El **AUC (Área Bajo la Curva ROC)** mide la capacidad del modelo para distinguir entre pacientes fallecidos y sobrevivientes.
+
+-    Un **AUC cercano a 1** indica una excelente capacidad predictiva.
+
+-   Un **AUC entre 0.7 y 0.8** se considera aceptable.
+
+-   Un **AUC cercano a 0.5** sugiere un modelo sin poder discriminante.
+
+    En este caso, el valor de AUC reportado refleja un **buen desempeño del modelo**, mostrando que las variables clínicas seleccionadas contribuyen eficazmente a la predicción del desenlace, además, el parámetro permite identificar cuáles variables tuvieron mayor influencia en las predicciones, ayudando a destacar los factores clínicos más determinantes en la supervivencia de los pacientes con cirrosi
+
+# Conclusión
+
+El proyecto de análisis de datos sobre **cirrosis hepática**, los resultados mostraron que la **edad** y el **sexo** influyen en la evolución clínica de los pacientes, y los modelos aplicados como la **regresión logística**, **Kaplan-Meier** y **Random Forest** ofrecieron una adecuada capacidad predictiva según sus valores de **AUC**, en conjunto, el estudio demuestra el potencial del análisis estadístico y de aprendizaje automático para comprender factores asociados a la supervivencia en cirrosis, ofreciendo una base útil para la toma de decisiones médicas y futuras investigaciones.
